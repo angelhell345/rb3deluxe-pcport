@@ -80,7 +80,10 @@ int wmain(int argc,wchar_t**argv){
   auto header=StfsContainerDevice::ReadPackageHeader(source);
   if(!header)throw std::runtime_error("Choose an original Xbox 360 STFS DLC package (LIVE, PIRS or CON), not a ZIP, RAR or XEX.");
   const uint32_t sourceTitle=header->metadata.execution_info.title_id;
-  if(sourceTitle!=kTitle)throw std::runtime_error(fmt::format("This package declares title ID {:08X}. Rock Band 3 Deluxe requires 45410914.",sourceTitle));
+  // Accept legacy Rock Band 1 and 2 song packages, but continue installing all
+  // validated content under Rock Band 3 so its song cache can discover it.
+  const bool supportedTitle=sourceTitle==kTitle||sourceTitle==0x45410829||sourceTitle==0x45410869;
+  if(!supportedTitle)throw std::runtime_error(fmt::format("This package declares title ID {:08X}. Supported Rock Band title IDs: 45410829, 45410869, 45410914.",sourceTitle));
   const auto contentType=header->metadata.content_type;
   const bool custom=header->header.magic==XContentPackageType::kCon &&
                     contentType==rex::system::XContentType::kSavedGame;

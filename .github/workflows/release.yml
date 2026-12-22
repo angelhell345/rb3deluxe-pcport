@@ -27,7 +27,30 @@ jobs:
           persist-credentials: false
       - name: Build pinned ReXGlue SDK
         shell: pwsh
-        run: ./Build-Sdk.ps1 -Jobs 4
+        run: |
+          # The importer only uses rex::runtime; SDK graphics patches are not
+          # needed for this standalone target.
+          $sdk = Join-Path $PWD 'external/rexglue-sdk'
+          New-Item -ItemType Directory -Force -Path $sdk | Out-Null
+          git -C $sdk init
+          git -C $sdk remote add origin https://github.com/rexglue/rexglue-sdk.git
+          git -C $sdk fetch --depth 1 origin bd833a2ab69d305f99ddf57418fc38ffec8af93d
+          if ($LASTEXITCODE) { throw 'SDK fetch failed' }
+          git -C $sdk checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE) { throw 'SDK checkout failed' }
+          # Skip project-specific graphics patches; install the pinned SDK.
+          $sdkBuild = Join-Path $sdk 'out/build/rb3dx'
+          $sdkInstall = Join-Path $sdk 'out/install/rb3dx'
+          git -C $sdk submodule update --init --depth 1 --jobs 4 -- thirdparty/cli11 thirdparty/libmspack thirdparty/FFmpeg thirdparty/tomlplusplus thirdparty/simde thirdparty/xxHash thirdparty/spdlog thirdparty/fmt thirdparty/utfcpp thirdparty/imgui thirdparty/sdl3 thirdparty/o1heap thirdparty/inja
+          if ($LASTEXITCODE) { throw 'SDK dependencies failed' }
+          . ./scripts/DevTools.ps1
+          $tools = Get-TbrbDevTools
+          & $tools.CMake -S $sdk -B $sdkBuild -G Ninja "-DCMAKE_MAKE_PROGRAM=$($tools.Ninja)" "-DCMAKE_C_COMPILER=$($tools.Clang)" "-DCMAKE_CXX_COMPILER=$($tools.ClangPlusPlus)" -DCMAKE_C_COMPILER_TARGET=x86_64-pc-windows-msvc -DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-windows-msvc -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$sdkInstall" -DREXGLUE_USE_VULKAN=OFF -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_ENABLE_PERF_COUNTERS=OFF -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_REGISTER_PACKAGE=OFF
+          if ($LASTEXITCODE) { throw 'SDK configuration failed' }
+          & $tools.CMake --build $sdkBuild --parallel 4
+          if ($LASTEXITCODE) { throw 'SDK build failed' }
+          & $tools.CMake --install $sdkBuild
+          if ($LASTEXITCODE) { throw 'SDK install failed' }
       - name: Build native DLC importer only
         shell: pwsh
         run: |

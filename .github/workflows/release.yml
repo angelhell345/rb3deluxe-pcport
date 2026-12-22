@@ -18,4 +18,28 @@ jobs:
         run: |
           ./Build-Launcher.ps1 -LauncherOnly -OutputDirectory ./out/publication
           ./tests/Test-Updater.ps1
-
+  build-importer:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build pinned ReXGlue SDK
+        shell: pwsh
+        run: ./Build-Sdk.ps1 -Jobs 4
+      - name: Build native DLC importer only
+        shell: pwsh
+        run: |
+          . ./scripts/DevTools.ps1
+          $tools = Get-TbrbDevTools
+          $sdk = Join-Path $PWD 'external/rexglue-sdk/out/install/rb3dx'
+          & $tools.CMake -S . -B out/build/importer -G Ninja "-DCMAKE_MAKE_PROGRAM=$($tools.Ninja)" "-DCMAKE_CXX_COMPILER=$($tools.ClangCl)" -DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-windows-msvc -DCMAKE_BUILD_TYPE=Release -DRB3_GENERATE_IN_CMAKE=OFF "-Drexglue_DIR=$sdk/lib/cmake/rexglue"
+          if ($LASTEXITCODE) { throw 'Importer configuration failed' }
+          & $tools.CMake --build out/build/importer --target rb3-content --parallel 4
+          if ($LASTEXITCODE) { throw 'Importer build failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rb3-content-windows-x64
+          path: out/build/importer/rb3-content.exe
+          if-no-files-found: error

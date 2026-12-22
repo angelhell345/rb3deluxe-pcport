@@ -48,8 +48,17 @@ jobs:
           if ($LASTEXITCODE) { throw 'SDK configuration failed' }
           & $tools.CMake --build out/build/importer --target rb3-content --parallel 4
           if ($LASTEXITCODE) { throw 'Importer build failed' }
+          # Use the project's pinned runtime for CI only. Ship the importer alone.
+          $runtime = Join-Path $sdk 'out/win-amd64'
+          if (!(Test-Path "$runtime/rexruntime.dll")) { throw 'Missing SDK runtime' }
+          $env:PATH = "$runtime;$env:PATH"
           & ./out/build/importer/rb3-content.exe
           if ($LASTEXITCODE -ne 2) { throw "Unexpected importer startup result: $LASTEXITCODE" }
+          $sample = Join-Path $env:RUNNER_TEMP 'invalid.stfs'
+          [IO.File]::WriteAllBytes($sample, [byte[]]::new(65536))
+          & ./out/build/importer/rb3-content.exe $sample "$sample.stage" ('A' * 40) "$sample.report"
+          if ($LASTEXITCODE -ne 1 -or (Test-Path "$sample.stage")) { throw "Invalid package test failed: $LASTEXITCODE" }
+          if (!(Test-Path "$sample.report")) { throw 'Missing rejection report' }
           exit 0
       - uses: actions/upload-artifact@v4
         with:

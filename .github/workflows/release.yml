@@ -1,7 +1,7 @@
 name: Verify Windows launcher
 on:
   push:
-    branches: [main]
+    branches: [main, feature/legacy-rb-dlc]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -39,28 +39,17 @@ jobs:
           git -C $sdk checkout --detach FETCH_HEAD
           if ($LASTEXITCODE) { throw 'SDK checkout failed' }
           # Skip project-specific graphics patches; install the pinned SDK.
-          $sdkBuild = Join-Path $sdk 'out/build/rb3dx'
-          $sdkInstall = Join-Path $sdk 'out/install/rb3dx'
           git -C $sdk submodule update --init --depth 1 --jobs 4 -- thirdparty/cli11 thirdparty/libmspack thirdparty/FFmpeg thirdparty/tomlplusplus thirdparty/simde thirdparty/xxHash thirdparty/spdlog thirdparty/fmt thirdparty/utfcpp thirdparty/imgui thirdparty/sdl3 thirdparty/o1heap thirdparty/inja
           if ($LASTEXITCODE) { throw 'SDK dependencies failed' }
           . ./scripts/DevTools.ps1
           $tools = Get-TbrbDevTools
-          & $tools.CMake -S $sdk -B $sdkBuild -G Ninja "-DCMAKE_MAKE_PROGRAM=$($tools.Ninja)" "-DCMAKE_C_COMPILER=$($tools.Clang)" "-DCMAKE_CXX_COMPILER=$($tools.ClangPlusPlus)" -DCMAKE_C_COMPILER_TARGET=x86_64-pc-windows-msvc -DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-windows-msvc -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$sdkInstall" -DREXGLUE_USE_VULKAN=OFF -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_ENABLE_PERF_COUNTERS=OFF -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_REGISTER_PACKAGE=OFF
+          & $tools.CMake -S . -B out/build/importer "-DREXSDK_DIR=$sdk" -DRB3_GENERATE_IN_CMAKE=OFF -G Ninja "-DCMAKE_MAKE_PROGRAM=$($tools.Ninja)" "-DCMAKE_C_COMPILER=$($tools.Clang)" "-DCMAKE_CXX_COMPILER=$($tools.ClangPlusPlus)" -DCMAKE_C_COMPILER_TARGET=x86_64-pc-windows-msvc -DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-windows-msvc -DCMAKE_BUILD_TYPE=Release '-DCMAKE_C_FLAGS=-march=x86-64-v2' '-DCMAKE_CXX_FLAGS=-march=x86-64-v2' -DREXGLUE_USE_VULKAN=OFF -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_ENABLE_PERF_COUNTERS=OFF -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_REGISTER_PACKAGE=OFF
           if ($LASTEXITCODE) { throw 'SDK configuration failed' }
-          & $tools.CMake --build $sdkBuild --parallel 4
-          if ($LASTEXITCODE) { throw 'SDK build failed' }
-          & $tools.CMake --install $sdkBuild
-          if ($LASTEXITCODE) { throw 'SDK install failed' }
-      - name: Build native DLC importer only
-        shell: pwsh
-        run: |
-          . ./scripts/DevTools.ps1
-          $tools = Get-TbrbDevTools
-          $sdk = Join-Path $PWD 'external/rexglue-sdk/out/install/rb3dx'
-          & $tools.CMake -S . -B out/build/importer -G Ninja "-DCMAKE_MAKE_PROGRAM=$($tools.Ninja)" "-DCMAKE_CXX_COMPILER=$($tools.ClangCl)" -DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-windows-msvc -DCMAKE_BUILD_TYPE=Release -DRB3_GENERATE_IN_CMAKE=OFF "-Drexglue_DIR=$sdk/lib/cmake/rexglue"
-          if ($LASTEXITCODE) { throw 'Importer configuration failed' }
           & $tools.CMake --build out/build/importer --target rb3-content --parallel 4
           if ($LASTEXITCODE) { throw 'Importer build failed' }
+          & ./out/build/importer/rb3-content.exe
+          if ($LASTEXITCODE -ne 2) { throw "Unexpected importer startup result: $LASTEXITCODE" }
+          exit 0
       - uses: actions/upload-artifact@v4
         with:
           name: rb3-content-windows-x64

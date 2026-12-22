@@ -19,7 +19,8 @@ jobs:
           ./Build-Launcher.ps1 -LauncherOnly -OutputDirectory ./out/publication
           ./tests/Test-Updater.ps1
   build-importer:
-    runs-on: windows-latest
+    # VS 2022 headers support the bundled Clang used by DevTools.ps1.
+    runs-on: windows-2022
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
